@@ -56,6 +56,7 @@ Diese Anleitung gilt für beide Plugins. Sie richtet sich an Menschen und an KI-
    semgrep scan --metrics=off --config p/php --config p/owasp-top-ten --config p/xss --config p/javascript --config p/secrets <plugin-ordner>
    ```
    Beim Auhof-Plugin zusätzlich die Skripte in `tests/` (Aufruf steht jeweils oben in der Datei).
+   **Automatisch auf GitHub** (`.github/`): Bei jeder hochgeladenen Änderung und jedem Tag prüft GitHub die PHP-Syntax mit 7.4, 8.4 und 8.5, gleiche Versionsnummern an allen Stellen, Geheimnisse und interne Adressen, das JavaScript und den Inhalt des Pakets. Vor dem Hochladen lokal: `bash .github/pruefen.sh`. Ergebnis im Reiter „Actions“. Die Prüfung hält einen Tag nicht auf und ersetzt die Tests auf der Testinstallation nicht.
 6. **Commit und Tag** (`v1.7.2`), dann `git push origin main v1.7.2` (Tag ausdrücklich mitschicken). **Der Tag ist die Veröffentlichung:** Danach bieten alle Websites das Update an. Für eine Erstinstallation entsteht das Plugin-Paket so:
    ```bash
    git archive --format=zip --prefix=auhof-schulseiten/ -o auhof-schulseiten-1.7.2.zip v1.7.2

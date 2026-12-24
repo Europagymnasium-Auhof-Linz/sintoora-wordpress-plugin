@@ -10,3 +10,4 @@ README.md export-ignore
 CHANGELOG.md export-ignore
 ENTWICKLUNG.md export-ignore
 tests export-ignore
+.github export-ignore

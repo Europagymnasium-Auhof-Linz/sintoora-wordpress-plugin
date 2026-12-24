@@ -1,0 +1,46 @@
+# Automatische Prüfung bei jeder hochgeladenen Änderung und bei jedem Versions-Tag.
+# Nur lesender Zugriff, keine Geheimnisse, keine fremden Aktionen außer dem Auschecken (auf einen festen Stand genagelt).
+name: Prüfung
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.4', '8.5'] # älteste unterstützte, die der Website, nächste
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Syntax aller PHP-Dateien
+        run: |
+          docker run --rm --network none -v "$PWD:/code:ro" -w /code "php:${{ matrix.php }}-cli" \
+            sh -c 'php -v | head -1
+                   find . -name "*.php" -not -path "./.git/*" -exec sh -c "php -l \"\$1\" >> /tmp/ergebnis 2>&1 || echo \"\$1\" >> /tmp/kaputt" _ {} \;
+                   grep -v "^No syntax errors" /tmp/ergebnis
+                   echo "$(grep -c "^No syntax errors" /tmp/ergebnis) Dateien in Ordnung"
+                   test -s /tmp/ergebnis && test ! -s /tmp/kaputt'
+
+  regeln:
+    name: Versionen, Geheimnisse, JavaScript, Paket
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Regeln prüfen
+        run: bash .github/pruefen.sh
