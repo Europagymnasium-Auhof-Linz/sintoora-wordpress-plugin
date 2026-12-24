@@ -3,7 +3,7 @@
  * Plugin Name:       Sintoora Kalender (Europagymnasium Auhof)
  * Plugin URI:        https://www.europagym.at/
  * Description:       Zeigt den Schulkalender aus SINTOORA mit Klassenfilter an – ohne Suchfeld, ohne Lehrer-Filter, ohne Lehrerdaten und ohne Teilnehmerlisten (Schülernamen). Führt drei Sintoora-Kalender zusammen: Klassentermine, allgemeine Termine wie Ferien, Feiertage und schulautonome Tage sowie die Termine zur Reifeprüfung (eigener Filter „Reifeprüfung“). Allgemeine Termine ohne Klassenzuordnung erscheinen bei jeder Klasse, Tests ohne Klassenzuordnung werden ausgeblendet. Die Links der Sintoora-Kalender werden im Menüpunkt „Sintoora Kalender“ (linke Leiste) eingetragen. Einbinden mit dem Shortcode [sintoora_kalender]. Die Termine werden von WordPress serverseitig geladen, bereinigt, zwischengespeichert und im Hintergrund aktualisiert; die Antwort wird gzip-komprimiert.
- * Version:           1.9.0
+ * Version:           1.9.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Europagymnasium Auhof
@@ -45,7 +45,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 
 /** Version des Plugins. */
-const SINTOORA_KALENDER_VERSION = '1.9.0';
+const SINTOORA_KALENDER_VERSION = '1.9.1';
 
 // Updates nur aus dem GitHub-Repository (auch im Hintergrund per WP-Cron, daher nicht nur im Backend).
 // Codeberg wird seit 1.9.0 nicht mehr gefragt.
@@ -66,6 +66,7 @@ const SINTOORA_KALENDER_VERALTET_AB = 7 * DAY_IN_SECONDS;
  * Stand der Bereinigung und der gespeicherten Form (Teil des Cache-Schlüssels).
  * Nur erhöhen, wenn sich daran etwas ändert – dann werden alte Daten nicht mehr
  * verwendet. Bleibt er gleich, gilt der gespeicherte Stand nach einem Update weiter.
+ * Das Feld „jahr“ (seit 1.9.1) wird bei älteren Ständen ergänzt (sintoora_kalender_mit_jahr()).
  */
 const SINTOORA_KALENDER_DATENFORMAT = '1.2.0';
 
@@ -383,16 +384,19 @@ function sintoora_kalender_html( $html, $erlaubt ) {
  * Wandelt die Sintoora-Antwort in eine sichere Terminliste um.
  *
  * Es werden ausschließlich die Felder titel, raum, klassen, klassenpart und html
- * übernommen. Alle anderen Felder werden verworfen.
+ * übernommen. Alle anderen Felder werden verworfen. Dazu kommt „jahr“, das Jahr des
+ * Abrufs: Sintoora lässt bei Terminen im laufenden Jahr die Jahreszahl weg.
  *
- * @param mixed $daten Dekodierte JSON-Antwort.
+ * @param mixed    $daten Dekodierte JSON-Antwort.
+ * @param int|null $zeit  Zeitpunkt des Abrufs; null = jetzt.
  * @return array|WP_Error Liste der Termine oder Fehler.
  */
-function sintoora_kalender_bereinigen( $daten ) {
+function sintoora_kalender_bereinigen( $daten, $zeit = null ) {
 	if ( ! is_array( $daten ) || ! isset( $daten['appointments'] ) || ! is_array( $daten['appointments'] ) ) {
 		return new WP_Error( 'sintoora_kalender_format', 'Die Antwort von Sintoora hat ein unerwartetes Format.' );
 	}
 
+	$jahr     = sintoora_kalender_jahr( null === $zeit ? time() : $zeit );
 	$erlaubt  = sintoora_kalender_erlaubtes_html();
 	$termine  = array();
 	$mit_html = 0;
@@ -411,7 +415,8 @@ function sintoora_kalender_bereinigen( $daten ) {
 			if ( '' !== $sauber['html'] ) {
 				++$mit_html;
 			}
-			$termine[] = $sauber;
+			$sauber['jahr'] = $jahr;
+			$termine[]      = $sauber;
 		}
 	} finally {
 		remove_filter( 'safe_style_css', 'sintoora_kalender_css_eigenschaften', PHP_INT_MAX );
@@ -425,6 +430,35 @@ function sintoora_kalender_bereinigen( $daten ) {
 	return $termine;
 }
 
+/**
+ * Jahr eines Zeitpunkts in der Zeitzone der Website.
+ *
+ * @param int $zeit Unix-Zeitstempel.
+ * @return int
+ */
+function sintoora_kalender_jahr( $zeit ) {
+	return (int) wp_date( 'Y', (int) $zeit );
+}
+
+/**
+ * Ergänzt bei Terminen ohne (plausibles) „jahr“ das Jahr des gespeicherten Standes. Das
+ * betrifft Stände, die vor Version 1.9.1 gespeichert wurden. Vorhandene Werte bleiben.
+ *
+ * @param array $termine Bereinigte Terminliste.
+ * @param int   $zeit    Zeitpunkt des Standes, aus dem die Termine stammen.
+ * @return array
+ */
+function sintoora_kalender_mit_jahr( $termine, $zeit ) {
+	$jahr = sintoora_kalender_jahr( $zeit );
+	foreach ( $termine as $nr => $termin ) {
+		if ( is_array( $termin )
+			&& ( ! isset( $termin['jahr'] ) || ! is_int( $termin['jahr'] ) || $termin['jahr'] < 2000 || $termin['jahr'] > 2100 ) ) {
+			$termine[ $nr ]['jahr'] = $jahr;
+		}
+	}
+	return $termine;
+}
+
 /*
  * =====================================================================
  * Abruf und Zwischenspeicher
@@ -434,10 +468,11 @@ function sintoora_kalender_bereinigen( $daten ) {
 /**
  * Holt die Termine von einer der fest eingetragenen Sintoora-Adressen und bereinigt sie.
  *
- * @param string $url Geprüfte Adresse aus sintoora_kalender_quellen().
+ * @param string   $url  Geprüfte Adresse aus sintoora_kalender_quellen().
+ * @param int|null $zeit Zeitpunkt der Abrufrunde; null = jetzt.
  * @return array|WP_Error
  */
-function sintoora_kalender_abrufen( $url ) {
+function sintoora_kalender_abrufen( $url, $zeit = null ) {
 	$antwort = wp_remote_get(
 		$url,
 		array(
@@ -467,7 +502,7 @@ function sintoora_kalender_abrufen( $url ) {
 		return new WP_Error( 'sintoora_kalender_json', 'Die Antwort von Sintoora ist kein gültiges JSON.' );
 	}
 
-	return sintoora_kalender_bereinigen( $daten );
+	return sintoora_kalender_bereinigen( $daten, $zeit );
 }
 
 /**
@@ -515,6 +550,10 @@ function sintoora_kalender_ist_gueltig( $daten ) {
  * null, wenn der Termin keinen Titel oder keine Datumsangabe hat – er wird dann nie
  * als doppelt angesehen.
  *
+ * Fehlt in der Datumsangabe die Jahreszahl, wird sie aus „jahr“ ergänzt: „17.11.“ (geholt
+ * 2026) und „17.11.2026“ (geholt 2027) sind derselbe Termin, „17.11.“ aus zwei
+ * verschiedenen Jahren nicht.
+ *
  * @param mixed $termin Bereinigter Termin.
  * @return string|null
  */
@@ -522,6 +561,11 @@ function sintoora_kalender_vergleichswert( $termin ) {
 	if ( ! is_array( $termin ) || empty( $termin['titel'] ) || ! isset( $termin['html'] ) || ! is_string( $termin['html'] )
 		|| ! preg_match( '@<span style="color:#666[^"]*">([^<]*)</span>@', $termin['html'], $datum ) ) {
 		return null;
+	}
+
+	$datumstext = trim( $datum[1] );
+	if ( isset( $termin['jahr'] ) ) {
+		$datumstext = sintoora_kalender_datum_mit_jahr( $datumstext, (int) $termin['jahr'] );
 	}
 
 	$klassen = array();
@@ -536,8 +580,27 @@ function sintoora_kalender_vergleichswert( $termin ) {
 	}
 	ksort( $klassen );
 
-	$text = strtolower( preg_replace( '/\s+/u', ' ', trim( $datum[1] ) . '|' . trim( (string) $termin['titel'] ) ) );
+	$text = strtolower( preg_replace( '/\s+/u', ' ', $datumstext . '|' . trim( (string) $termin['titel'] ) ) );
 	return $text . '|' . implode( ',', array_keys( $klassen ) );
+}
+
+/**
+ * Ergänzt in einer Datumsangabe fehlende Jahreszahlen, z. B. „Di. 17.11. 3. UE“ →
+ * „Di. 17.11.2026 3. UE“. Gleiches Datumsmuster wie im JavaScript (parseDates).
+ *
+ * @param string $text Datumsangabe aus Sintoora.
+ * @param int    $jahr Jahr des Abrufs.
+ * @return string
+ */
+function sintoora_kalender_datum_mit_jahr( $text, $jahr ) {
+	return (string) preg_replace_callback(
+		'/(\d{1,2})\.(\d{1,2})\.(\d{4})?/',
+		function ( $teil ) use ( $jahr ) {
+			$ist_datum = $teil[1] >= 1 && $teil[1] <= 31 && $teil[2] >= 1 && $teil[2] <= 12;
+			return isset( $teil[3] ) || ! $ist_datum ? $teil[0] : $teil[0] . $jahr;
+		},
+		$text
+	);
 }
 
 /**
@@ -667,6 +730,7 @@ function sintoora_kalender_ist_frisch( $daten, $hoechstalter = SINTOORA_KALENDER
 
 /**
  * Macht aus gespeicherten Daten die Ausgabe: Zeitpunkt, „frisch?“ und zusammengeführte Termine.
+ * Jeder Termin hat danach ein „jahr“ (Jahr des Abrufs), auch bei Ständen vor Version 1.9.1.
  *
  * @param array|null $daten Gültige gespeicherte Daten oder null.
  * @return array|null Array mit 'zeit', 'frisch' und 'appointments' oder null.
@@ -675,10 +739,14 @@ function sintoora_kalender_ausgabe( $daten ) {
 	if ( null === $daten ) {
 		return null;
 	}
+	$quellen = array();
+	foreach ( $daten['quellen'] as $name => $termine ) {
+		$quellen[ $name ] = sintoora_kalender_mit_jahr( $termine, $daten['zeit'] );
+	}
 	return array(
 		'zeit'         => (int) $daten['zeit'],
 		'frisch'       => sintoora_kalender_ist_frisch( $daten ),
-		'appointments' => sintoora_kalender_zusammenfuehren( $daten['quellen'] ),
+		'appointments' => sintoora_kalender_zusammenfuehren( $quellen ),
 	);
 }
 
@@ -783,14 +851,19 @@ function sintoora_kalender_holen( $letzter ) {
 	if ( ! $konfig ) {
 		return null; // Noch keine Kalender eingetragen.
 	}
-	set_transient( SINTOORA_KALENDER_SPERRE, time(), SINTOORA_KALENDER_SPERRE_DAUER );
+	$zeit = time(); // Ein Zeitpunkt für die ganze Abrufrunde (Stand und Jahr der Termine).
+	set_transient( SINTOORA_KALENDER_SPERRE, $zeit, SINTOORA_KALENDER_SPERRE_DAUER );
 
 	$quellen = $letzter ? array_intersect_key( $letzter['quellen'], $konfig ) : array();
+	foreach ( $quellen as $name => $termine ) {
+		// Fällt ein Kalender aus, behalten seine alten Termine das Jahr ihres Abrufs, obwohl „zeit“ neu ist.
+		$quellen[ $name ] = sintoora_kalender_mit_jahr( $termine, $letzter['zeit'] );
+	}
 	$fehler  = array();
 	$status  = get_option( SINTOORA_KALENDER_OPTION_STATUS );
 	$status  = is_array( $status ) ? array_intersect_key( $status, $konfig ) : array();
 	foreach ( $konfig as $name => $url ) {
-		$termine = sintoora_kalender_abrufen( $url );
+		$termine = sintoora_kalender_abrufen( $url, $zeit );
 		$eintrag = isset( $status[ $name ] ) && is_array( $status[ $name ] ) ? $status[ $name ] : array();
 		if ( is_wp_error( $termine ) ) {
 			// Der Fehlercode (fester Text aus diesem Plugin) dient zugleich als Diagnose-Hinweis.
@@ -821,7 +894,7 @@ function sintoora_kalender_holen( $letzter ) {
 	// kein früherer Stand), zählt er nicht mit – sonst wäre der Teil-Stand ungültig.
 	$daten = array(
 		'schluessel'   => sintoora_kalender_schluessel( array_keys( $quellen ) ),
-		'zeit'         => time(),
+		'zeit'         => $zeit,
 		'vollstaendig' => ! $fehler,
 		'quellen'      => $quellen,
 	);
@@ -1307,16 +1380,29 @@ function sintoora_kalender_js() {
 
   // ---- Datum aus dem Datumsfeld lesen ("Di. 17.11. 3. UE", "Mo. 28.09. - Mi. 30.09.", "Fr. 08.01.2027 …") ----
   function pad(n) { return (n < 10 ? '0' : '') + n; }
-  function parseDates(text, fallbackYear) {
+  // Sintoora lässt die Jahreszahl weg, wenn sie beim Abruf das laufende Jahr war: year = Jahr des Abrufs.
+  function parseDates(text, year) {
     var re = /(\d{1,2})\.(\d{1,2})\.(\d{4})?/g, m, out = [];
     while ((m = re.exec(text))) {
-      var d = +m[1], mo = +m[2], y = m[3] ? +m[3] : fallbackYear;
-      if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) out.push(y + '-' + pad(mo) + '-' + pad(d));
+      var d = +m[1], mo = +m[2];
+      if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) out.push({ y: m[3] ? +m[3] : 0, md: '-' + pad(mo) + '-' + pad(d) });
     }
     if (!out.length) return null;
-    var start = out[0], end = out[out.length - 1];
+    var a = out[0], b = out[out.length - 1];
+    var ya = a.y || year, yb = b.y || year;
+    if (yb + b.md < ya + a.md) {                         // über den Jahreswechsel: fehlendes Jahr an das andere Datum anpassen
+      if (!b.y) yb = b.md < a.md ? ya + 1 : ya;
+      else if (!a.y) ya = a.md > b.md ? yb - 1 : yb;
+    }
+    var start = ya + a.md, end = yb + b.md;
     if (end < start) end = start;
     return { start: start, end: end };
+  }
+
+  // Jahr des Abrufs aus dem Termin; fehlt es oder ist es unplausibel, das laufende Jahr
+  function fetchYear(a, currentYear) {
+    var y = a.jahr;
+    return typeof y === 'number' && y % 1 === 0 && y >= 2000 && y <= 2100 ? y : currentYear;
   }
 
   // ---- Klassen und Schulstufen aus "1a,1b" bzw. "8." / "6l und 6m" ----
@@ -1365,7 +1451,7 @@ function sintoora_kalender_js() {
       var holder = document.createElement('div');
       holder.appendChild(frag);
       var dateEl = holder.querySelector('span[style*="#666"]');
-      var dates = parseDates(dateEl ? dateEl.textContent : holder.textContent, year);
+      var dates = parseDates(dateEl ? dateEl.textContent : holder.textContent, fetchYear(a, year));
       var t1 = classTokens(a.klassen), t2 = classTokens(a.klassenpart);
       var classes = t1.classes.concat(t2.classes), grades = t1.grades.concat(t2.grades);
       var cats = categoriesOf(holder);

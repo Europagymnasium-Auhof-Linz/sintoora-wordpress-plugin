@@ -3,7 +3,7 @@ Tags: kalender, schule, sintoora, termine
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.9.0
+Stable tag: 1.9.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -145,7 +145,7 @@ Bleibt der Kalender dauerhaft bei „Termine werden geladen …“ stehen, wird 
 
 * Abgerufen werden nur die in den Einstellungen eingetragenen Sintoora-Adressen. Eintragen können sie nur Administratoren, und nur Links der Form https://app.sintoora.com/screen/calendar/screen?t=<Token> werden angenommen (kein anderer Server, Pfad oder Parameter). Die REST-Route nimmt keine Parameter an und kann nicht als Weiterleitung zu anderen Adressen missbraucht werden.
 * Die Links (mit den Sintoora-Tokens) stehen in der WordPress-Datenbank, nicht in der REST-Antwort und nicht in der Kalenderseite. Die Einstellungsseite und „Termine jetzt neu laden“ sind nur für Administratoren und mit WordPress-Nonce geschützt.
-* Übernommen werden nur titel, raum, klassen, klassenpart und html; alle anderen Felder werden schon vor dem Speichern verworfen.
+* Übernommen werden nur titel, raum, klassen, klassenpart und html; alle anderen Felder werden schon vor dem Speichern verworfen. Das Plugin ergänzt je Termin nur das Jahr des Abrufs (jahr).
 * Ausgeblendete Tests ohne Klasse werden schon auf dem Server weggelassen und gar nicht an den Browser gesendet.
 * Teilnehmerlisten werden entfernt: Von den Symbolen eines Termins bleibt nur das Symbol der Terminart (z. B. „Allgemein (Homepage)“). Das Personen-Symbol, dessen Tooltip die Namen der Schülerinnen und Schüler enthält, wird samt Namen verworfen.
 * Das html wird auf dem Server mit wp_kses und einer strengen Allowlist gefiltert und im Browser ein zweites Mal geprüft.
@@ -166,6 +166,11 @@ Bleibt der Kalender dauerhaft bei „Termine werden geladen …“ stehen, wird 
 * Deaktivieren entfernt die geplanten Hintergrund-Abrufe (die Einstellungen bleiben). Beim Löschen des Plugins unter „Plugins“ werden zusätzlich alle gespeicherten Werte und die Einstellungen entfernt.
 
 == Changelog ==
+
+= 1.9.1 =
+* Fehler beim Jahreswechsel behoben: Sintoora schreibt Termine im laufenden Jahr ohne Jahreszahl. Bisher ergänzte der Kalender das Jahr des Besuchs, dadurch konnten Anfang Jänner Termine vom Herbst als kommende Termine erscheinen und laufende Ferien fehlen. Jetzt zählt das Jahr, in dem die Termine geholt wurden (neues Feld jahr je Termin).
+* Zeiträume über den Jahreswechsel (z. B. „28.12. - 02.01.“) werden auch ohne Jahreszahlen richtig erkannt.
+* Bereits gespeicherte Termine bleiben gültig; bei ihnen gilt das Jahr des gespeicherten Standes.
 
 = 1.9.0 =
 * Updates nur noch aus GitHub (Europagymnasium-Auhof-Linz/sintoora-wordpress-plugin); Codeberg wird nicht mehr gefragt.

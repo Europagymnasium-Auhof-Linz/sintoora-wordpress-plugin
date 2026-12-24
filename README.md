@@ -4,7 +4,7 @@ WordPress-Plugin: zeigt den Schulkalender aus SINTOORA mit Klassenfilter an – 
 
 - **Lizenz:** GPL-2.0-or-later (siehe `LICENSE`)
 - **Voraussetzungen:** WordPress 6.0+, PHP 7.4+
-- **Versionen:** Jede Version ist ein Commit mit Tag (`v1.6.0` … `v1.9.0`).
+- **Versionen:** Jede Version ist ein Commit mit Tag (`v1.6.0` … `v1.9.1`).
 
 ## Wichtig: keine Kalender-Links im Repository
 
@@ -30,7 +30,7 @@ Ab Version 1.9.0 holt sich WordPress neue Versionen **nur noch aus diesem GitHub
 Für WordPress braucht es eine ZIP-Datei mit dem Ordner `sintoora-kalender/`:
 
 ```
-git archive --format=zip --prefix=sintoora-kalender/ -o sintoora-kalender-1.9.0.zip v1.9.0
+git archive --format=zip --prefix=sintoora-kalender/ -o sintoora-kalender-1.9.1.zip v1.9.1
 ```
 
 `README.md`, `ENTWICKLUNG.md` und die Git-Dateien sind vom Archiv ausgenommen.
@@ -39,7 +39,7 @@ git archive --format=zip --prefix=sintoora-kalender/ -o sintoora-kalender-1.9.0.
 
 # Plugin „Sintoora Kalender (Europagymnasium Auhof)“
 
-**Aktuelle Version:** 1.9.0. Die Datei `sintoora-kalender.php` enthält fast alles: PHP, CSS und JavaScript; dazu `class-sintoora-kalender-updater.php` für die Updates.
+**Aktuelle Version:** 1.9.1. Die Datei `sintoora-kalender.php` enthält fast alles: PHP, CSS und JavaScript; dazu `class-sintoora-kalender-updater.php` für die Updates.
 
 ## Aufgabe
 Der Schulkalender aus **SINTOORA** erscheint auf der Website mit Klassenfilter, aber **ohne Suchfeld, ohne Lehrerfilter, ohne Lehrerdaten und ohne Teilnehmerlisten**. Drei Sintoora-Kalender werden zusammengeführt:
@@ -70,14 +70,14 @@ Eingebunden wird er mit `[sintoora_kalender]` (Seite „Klassenkalender“, `/kl
   - `sintoora_kalender_terminart()`
   - `sintoora_kalender_hat_klasse()`
 
-  **Diese Funktionsnamen und Rückgabeformate nicht ändern**, sonst zeigt die Startseite nur noch den Link zum Kalender. Das Format ist ein Array mit den Schlüsseln `zeit`, `frisch` und `appointments`; jeder Termin hat `titel`, `raum`, `klassen`, `klassenpart` und `html`. Die Terminart steht im `<title>` des SVG-Symbols.
+  **Diese Funktionsnamen und Rückgabeformate nicht ändern**, sonst zeigt die Startseite nur noch den Link zum Kalender. Das Format ist ein Array mit den Schlüsseln `zeit`, `frisch` und `appointments`; jeder Termin hat `titel`, `raum`, `klassen`, `klassenpart` und `html`, seit 1.9.1 zusätzlich `jahr` (Jahr des Abrufs, Ganzzahl). Die Terminart steht im `<title>` des SVG-Symbols.
 - Das Child-Theme setzt vor den Kalender eine unsichtbare Zwischenüberschrift (Filter `do_shortcode_tag`) und gestaltet die Zielgrößen (`.sk …` in `style.css`).
 
 ## Risiken / beim Überarbeiten beachten
 - **Keine offizielle Schnittstelle:** Ändert Sintoora den Aufbau der Screen-Seiten, liefert der Abruf nichts mehr. Der Kalender zeigt dann den letzten Stand. Prüfen: `wp option get sintoora_kalender_status` auf der Testseite bzw. die REST-Antwort. Langfristig bei Sintoora nach einem ICS- oder JSON-Export fragen.
 - **gzip-Ausgabe** über `rest_pre_serve_request`: nach größeren WordPress-Updates prüfen, ob `/wp-json/sintoora-kalender/v1/termine` noch korrekt (gzip und ungzip) antwortet.
 - **Testinstallation:** Sind dort externe Verbindungen gesperrt, erscheint immer der letzte gespeicherte Stand.
-- **Datum:** Sintoora schreibt Daten ohne Jahr, wenn es das laufende Jahr ist. Das Jahr wird im Browser bzw. in der Terminvorschau aus dem Abrufzeitpunkt ergänzt.
+- **Datum:** Sintoora schreibt Daten ohne Jahr, wenn es das laufende Jahr ist. Maßgeblich ist das Jahr des Abrufs, nicht das des Besuchs. Seit 1.9.1 steht es bei jedem Termin in `jahr`, weil nach einem Teilausfall Termine aus verschiedenen Abrufen im selben Stand liegen können; der Klassenkalender ergänzt es im Browser. Bei älteren gespeicherten Ständen gilt das Jahr von `zeit`. Andere Plugins (Terminvorschau) sollen `$termin['jahr']` verwenden und nur ohne dieses Feld das Jahr von `zeit`. Test: `tests/sintoora-jahr-test.php`.
 
 ## Ändern und testen
 Ablauf, Tests und Paketbau stehen in `ENTWICKLUNG.md`. Zusätzlich prüfen:
